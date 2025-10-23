@@ -40,7 +40,7 @@ This document outlines the database schema for the AI Travel Planner backend. Th
 
 ## 3. Table Definitions
 
-### 3.1. `users` Table
+### 3.1. `profile` Table
 
 Stores user account information and personal preferences.
 
@@ -49,7 +49,6 @@ Stores user account information and personal preferences.
 | `id`          | `UUID`        | Primary Key                   | Unique identifier for the user, from Supabase Auth.          |
 | `email`       | `VARCHAR(255)`| Unique, Not Null              | User's email address for login.                              |
 | `preferences` | `JSONB`       | Nullable                      | Stores user preferences like preferred cities, travel style. |
-| `created_at`  | `TIMESTAMPTZ` | Not Null, Default: `now()`    | Timestamp of when the user account was created.              |
 
 **Example `preferences` JSON:**
 ```json

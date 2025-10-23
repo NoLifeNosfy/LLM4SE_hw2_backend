@@ -1,63 +1,81 @@
 from pydantic import BaseModel, Json
-from typing import List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 import datetime
 
 # --- Event Models ---
 class EventBase(BaseModel):
-    description: str
+    title: str
     start_time: Optional[datetime.time] = None
     end_time: Optional[datetime.time] = None
     type: str
-    budgeted_amount: Optional[float] = None
+    budget: Optional[float] = None
     details: Optional[Json] = None
+    day_index: int
+    location_id: Optional[UUID] = None
+
 
 class EventCreate(EventBase):
     pass
 
 class Event(EventBase):
     id: UUID
-    day_id: UUID
-
-    class Config:
-        orm_mode = True
-
-# --- Day Models ---
-class DayBase(BaseModel):
-    day_number: int
-    date: datetime.date
-    theme: Optional[str] = None
-
-class DayCreate(DayBase):
-    events: List[EventCreate] = []
-
-class Day(DayBase):
-    id: UUID
     trip_id: UUID
-    events: List[Event] = []
+    expense: Optional[float] = None
+    metadata: Optional[Json] = None
 
     class Config:
         orm_mode = True
 
 # --- Trip Models ---
 class TripBase(BaseModel):
-    name: str
-    destination: str
+    title: str
     start_date: Optional[datetime.date] = None
     end_date: Optional[datetime.date] = None
     total_budget: Optional[float] = None
     currency: Optional[str] = None
-    notes: Optional[str] = None
+    metadata: Optional[str] = None
 
 class TripCreate(TripBase):
-    days: List[DayCreate] = []
+    pass
 
 class Trip(TripBase):
     id: UUID
     user_id: UUID
     created_at: datetime.datetime
     updated_at: datetime.datetime
-    days: List[Day] = []
 
     class Config:
         orm_mode = True
+
+
+
+# --- Location Models ---
+
+class GeoJSONPoint(BaseModel):
+    type: Literal["Point"] = "Point"
+    coordinates: List[float]
+    
+class Location(BaseModel):
+    id: UUID
+    name: str
+    address: Optional[str]
+    geom: Optional[GeoJSONPoint] = None  # GeoJSON 格式
+    place_id: Optional[str] = None
+    type: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+
+
+#  --- route models ---
+class Route(BaseModel):
+    id: UUID
+    trip_id: UUID
+    from_event_id: UUID
+    to_event_id: UUID
+    mode: str  # plane / train / bus / car / walk
+    distance: Optional[int]
+    duration: Optional[int]
+    budget: Optional[float]
+    geometry: Optional[Dict[str, Any]] = None  # GeoJSON LineString
+    details: Optional[Dict[str, Any]] = None
+

@@ -2,6 +2,7 @@ from app.core.config import settings
 from supabase import create_client, Client
 from typing import Type, Optional, Any
 from pydantic import BaseModel
+import inflection
 
 url: str = settings.SUPABASE_URL
 key: str = settings.SUPABASE_KEY
@@ -10,7 +11,7 @@ supabase: Client = create_client(url, key)
 def get_table_name(model: Type[BaseModel]) -> str:
     """根据模型名推断表名，简单转换成小写+复数"""
     name = model.__name__.replace("Model", "").lower()
-    return f"{name}s"
+    return f"{inflection.underscore(name)}s"
 
 
 def fetch_objects(model: Type[BaseModel], filters: Optional[dict] = None) -> list[BaseModel]:
@@ -42,7 +43,7 @@ def upsert_object(obj: BaseModel) -> Any:
 
     response = supabase.table(table_name).upsert(data).execute()
 
-    return response.data
+    return response
 
 def delete_object(model: Type[BaseModel], obj_id: Any) -> Any:
     """
@@ -52,4 +53,33 @@ def delete_object(model: Type[BaseModel], obj_id: Any) -> Any:
 
     response = supabase.table(table_name).delete().eq("id", obj_id).execute()
 
-    return response.data
+    return response
+
+def sign_up(email: str, password: str) -> Any:
+    """
+    使用 Supabase 进行用户注册
+    """
+    response = supabase.auth.sign_up({
+        "email": email,
+        "password": password
+    })
+    return response
+
+
+def sign_in(email: str, password: str) -> Any:
+    """
+    使用 Supabase 进行用户登录
+    """
+    response = supabase.auth.sign_in({
+        "email": email,
+        "password": password
+    })
+    return response
+
+def get_user(token):
+    response = supabase.auth.get_user(token)
+    return response
+
+def refresh_session(refresh_token):
+    response = supabase.auth.refresh_session(refresh_token)
+    return response
