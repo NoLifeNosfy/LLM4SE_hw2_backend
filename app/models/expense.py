@@ -18,5 +18,3 @@ class Expense(ExpenseBase):
     event_id: Optional[UUID] = None
     created_at: datetime.datetime
 
-    class Config:
-        orm_mode = True

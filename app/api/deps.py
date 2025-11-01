@@ -1,7 +1,7 @@
 from fastapi import HTTPException, Request
 from app.core.supabase_client import get_user, refresh_session
 
-def get_current_user(request: Request):
+def get_current_user(request: Request) :
     auth_header = request.headers.get("Authorization")
     if not auth_header:
         raise HTTPException(status_code=401, detail="Missing Authorization header")

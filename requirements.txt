@@ -3,4 +3,7 @@ uvicorn
 python-dotenv
 pydantic-settings
 supabase
-inflection 
+inflection
+pydantic[email]
+shapely
+requests

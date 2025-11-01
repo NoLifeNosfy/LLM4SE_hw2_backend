@@ -14,15 +14,13 @@ class Settings(BaseSettings):
     SUPABASE_URL: str
     SUPABASE_KEY: str
 
+    # baidu map api key
+    BAIDU_MAP_AK: str
+
     # AI Provider API Keys (using optional for flexibility)
     OPENAI_API_KEY: str | None = None
     QWEN_API_KEY: str | None = None
     GLM_API_KEY: str | None = None
-
-    # Other external services
-    AMAP_KEY: str | None = None
-    BAIDU_MAP_KEY: str | None = None
-    IFLYTEK_API_KEY: str | None = None
 
     # Model configuration for pydantic-settings
     model_config = SettingsConfigDict(

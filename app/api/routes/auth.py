@@ -9,7 +9,7 @@ router = APIRouter()
 @router.post("/register")
 def register_user(user_create: UserCreate):
     try:
-        response = sign_up(user_create.email, user_create.password)
+        response = sign_up(str(user_create.email), user_create.password)
         user = User(
             id=response.user.id,    
             email=response.user.email,
@@ -24,7 +24,7 @@ def register_user(user_create: UserCreate):
 @router.post("/login")
 def login_user(user_create: UserCreate):
     try:
-        response = sign_in(user_create.email, user_create.password)
+        response = sign_in(str(user_create.email), user_create.password)
         if response.session:
             return {
                 "access_token": response.session.access_token,

@@ -14,23 +14,27 @@ def get_table_name(model: Type[BaseModel]) -> str:
     return f"{inflection.underscore(name)}s"
 
 
-def fetch_objects(model: Type[BaseModel], filters: Optional[dict] = None) -> list[BaseModel]:
+def fetch_objects(model: Type[BaseModel], filters: Optional[dict] = None, order_by: Optional[dict] = None) -> list[BaseModel]:
     """
     从 Supabase 查询数据，并自动转换为对应的 Pydantic 模型
     """
     table_name = get_table_name(model)
     query = supabase.table(table_name).select("*")
-    
+
     # 应用查询条件
     if filters:
         for key, value in filters.items():
             query = query.eq(key, value)
-    
+
+    if order_by:
+        for key, value in order_by.items():
+            query = query.order(key, desc=(value == "desc"))
+
     response = query.execute()
-    
+
     if not response.data:
         return []
-    
+
     # 自动解析为 Pydantic 对象
     return [model(**item) for item in response.data]
 
@@ -39,11 +43,12 @@ def upsert_object(obj: BaseModel) -> Any:
     如果记录存在则更新，否则插入新的记录
     """
     table_name = get_table_name(type(obj))
-    data = obj.dict()
+    data = obj.model_dump(mode='json')
 
     response = supabase.table(table_name).upsert(data).execute()
 
-    return response
+
+    return response.data
 
 def delete_object(model: Type[BaseModel], obj_id: Any) -> Any:
     """
@@ -70,7 +75,7 @@ def sign_in(email: str, password: str) -> Any:
     """
     使用 Supabase 进行用户登录
     """
-    response = supabase.auth.sign_in({
+    response = supabase.auth.sign_in_with_password({
         "email": email,
         "password": password
     })
