@@ -1,6 +1,7 @@
 # Ignore environment variables file
 .env
 gemini.ps1
+.idea
 
 # Python cache
 __pycache__/
