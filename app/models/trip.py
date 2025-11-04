@@ -94,6 +94,14 @@ class Location(BaseModel):
     type: Optional[str] = None
     metadata: Optional[Json] = None
 
+    @field_validator("metadata", mode="before")
+    def force_json_string(cls, v: Any):
+        # 如果传进来的是 dict，就转成字符串
+        if isinstance(v, dict):
+            import json
+            return json.dumps(v)
+        return v
+
 #  --- route models ---
 
 class Point(BaseModel):

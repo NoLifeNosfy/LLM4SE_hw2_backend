@@ -16,6 +16,9 @@ class Settings(BaseSettings):
 
     # baidu map api key
     BAIDU_MAP_AK: str
+    BAIDU_VOP_AK: str
+    BAIDU_VOP_SK: str
+    QWEN_API_KEY: str
 
     # AI Provider API Keys (using optional for flexibility)
     OPENAI_API_KEY: str | None = None

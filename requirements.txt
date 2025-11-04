@@ -7,3 +7,4 @@ inflection
 pydantic[email]
 shapely
 requests
+openai

@@ -68,7 +68,7 @@ def direction(mode: str, origin_lat: float, origin_lng: float, dest_lat: float, 
 
 def search_locations_baidu(query: str, region: str) -> list[LocationDO]:
     api_key = settings.BAIDU_MAP_AK
-    url = "https://api.map.baidu.com/place/v3/search"
+    url = "https://api.map.baidu.com/place/v3/region"
     params = {
         "query": query,
         "region": region,

@@ -22,6 +22,7 @@ from app.api.routes.event import router as event_router
 from app.api.routes.location import router as location_router
 from app.api.routes.route import router as route_router
 from app.api.routes.map import router as map_router
+from app.api.routes.vop import router as vop_router
 
 app.include_router(trip_router, prefix="/api", tags=["trips"])
 from app.api.routes.budget import router as budget_router
@@ -30,6 +31,9 @@ app.include_router(event_router, prefix="/api", tags=["events"])
 app.include_router(location_router, prefix="/api", tags=["locations"])
 app.include_router(route_router, prefix="/api", tags=["routes"])
 
+app.include_router(map_router, prefix="/api", tags=["map"])
+
+app.include_router(vop_router, prefix="/api", tags=["vop"])
 
 
 @app.get("/")
