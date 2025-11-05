@@ -8,3 +8,4 @@ pydantic[email]
 shapely
 requests
 openai
+pytest
