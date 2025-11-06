@@ -7,7 +7,7 @@ def geocoding(address: str):
     url = "https://api.map.baidu.com/geocoding/v3/"
 
     params = {
-        "address": str,
+        "address": address,
         "output": "json",
         "ak": settings.BAIDU_MAP_AK,
     }
@@ -102,3 +102,53 @@ def search_locations_baidu(query: str, region: str) -> list[LocationDO]:
             locations.append(LocationDO(**location_data))
 
     return locations
+
+def get_location_poi_by_name(place_name: str, city_name=None):
+    api_key = settings.BAIDU_MAP_AK
+    url = "https://api.map.baidu.com/place/v3/region"
+    params = {
+        "query": place_name,
+        "region": city_name or "",
+        "output": "json",
+        "ak": api_key,
+        "page_size": 1  # Limit to 10 results as requested
+    }
+
+    response = requests.get(url, params=params)
+    response.raise_for_status()  # Raise an exception for HTTP errors
+    data = response.json()
+
+    if data['results']:
+        loc = data["results"][0]["location"]
+        return loc["lat"], loc["lng"]
+    return None, None
+
+
+def get_distance_matrix(points, mode):
+    if mode not in ["driving", "riding", "walking"]:
+        raise RuntimeError("mode must be driving, riding or walking")
+
+    url = 'https://api.map.baidu.com/routematrix/v2/'+mode
+
+    origins = "|".join([f"{p['lat']},{p['lng']}" for p in points])
+    destinations = origins  # 自身矩阵
+
+    params = {
+        "origins": origins,
+        "destinations": destinations,
+        "ak": settings.BAIDU_MAP_AK,
+    }
+
+    r = requests.get(url, params=params).json()
+    n = len(points)
+    dist_matrix = [[0] * n for _ in range(n)]
+    if "result" in r:
+        idx = 0
+        for i in range(n):
+            for j in range(n):
+                if i == j:
+                    dist_matrix[i][j] = 0
+                else:
+                    dist_matrix[i][j] = r["result"][idx]["distance"]["value"]  # 单位：米
+                idx += 1
+    return dist_matrix

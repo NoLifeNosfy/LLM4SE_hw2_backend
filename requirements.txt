@@ -9,3 +9,5 @@ shapely
 requests
 openai
 pytest
+python-dateutil
+haversine
