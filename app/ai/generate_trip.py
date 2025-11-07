@@ -1,5 +1,6 @@
 import json
 import random
+import time
 from datetime import timedelta, datetime
 from uuid import uuid4
 
@@ -11,8 +12,10 @@ from openai import OpenAI
 from app.ai.session_state import session
 from app.core.config import settings
 from app.core.supabase_client import get_user
-from app.models.trip import Event, TripCreate
-from app.services.map_service import geocoding, get_location_poi_by_name, get_distance_matrix
+from app.models.trip import Event, TripCreate, EventCreate, LocationCreate
+from app.services.event_service import add_event_to_trip
+from app.services.location_service import upsert_location
+from app.services.map_service import geocoding, get_location_poi_by_name, get_distance_matrix, search_locations_baidu
 from app.services.trip_service import create_trip
 
 client = OpenAI(
@@ -204,7 +207,7 @@ def build_city_plan(city, spots, days):
     4. 在适当时间预留午餐（12:00左右）和晚餐（18:00左右）。
     5. 请输出为 JSON，其中days字段为列表，包含每天的计划，每天包含：
        - day 
-       - activities: [ {{"time":"09:00-11:00","spot":"浅草寺","note":"推荐浅草寺人形烧"}} ]
+       - activities: [ {{"time":"09:00-11:00","spot":"地点","note":"简短推荐周边饮食","budget":200}} ]
        - accommodation
     """
     resp = client.chat.completions.create(
@@ -222,16 +225,26 @@ def build_city_plan(city, spots, days):
     return j
 
 
+from queue import Queue
+
 # -----------------------
 # 主流程示例
 # -----------------------
-def plan_from_nl(nl_request: str):
+def plan_from_nl(nl_request: str, update_queue: Queue = None):
     # 1. parse user input
+    if update_queue:
+        update_queue.put({"type": "progress", "data": {"step": "parse_request", "message": "Parsing user request..."}})
     parsed = parse_user_request(nl_request)
     print("Parsed request:", json.dumps(parsed, ensure_ascii=False, indent=2))
+    if update_queue:
+        update_queue.put({"type": "progress", "data": {"step": "parse_request_finished", "message": "User request parsed.", "parsed_data": parsed}})
 
     # 2. if destination is broad or unknown, decompose
+    if update_queue:
+        update_queue.put({"type": "progress", "data": {"step": "decompose_region", "message": "Decomposing region if necessary..."}})
     parsed = decompose_region_if_needed(parsed)
+    if update_queue:
+        update_queue.put({"type": "progress", "data": {"step": "decompose_region_finished", "message": "Region decomposed.", "cities": parsed.get("decomposed_cities")}})
 
     # 3. 估算城市间距离
     city_distance = estimate_city_distance(parsed)
@@ -243,32 +256,132 @@ def plan_from_nl(nl_request: str):
     # 4. 规划每天
     all_city_plans = []
     for city in parsed.get("decomposed_cities"):
-        print(f"📍 正在规划 {city.get('name')} 的行程 ...")
-        spots = ai_generate_spots(city.get('name'),city.get('suggested_days'),  parsed.get('preferences') )
+        city_name = city.get('name')
+        print(f"📍 正在规划 {city_name} 的行程 ...")
+        if update_queue:
+            update_queue.put({"type": "progress", "data": {"step": "planning_city", "message": f"Planning trip for {city_name}..."}})
+        
+        spots = ai_generate_spots(city_name, city.get('suggested_days'), parsed.get('preferences'))
+        if update_queue:
+            update_queue.put({"type": "progress", "data": {"step": "generated_spots", "message": f"Generated spots for {city_name}."}})
 
-        city_plan = build_city_plan(city.get('name'), spots, city.get('suggested_days'))
-        city_plan['city'] = city.get('name')
+        city_plan = build_city_plan(city_name, spots, city.get('suggested_days'))
+        city_plan['city'] = city_name
+        if update_queue:
+            update_queue.put({"type": "progress", "data": {"step": "built_city_plan", "message": f"Built daily plan for {city_name}."}})
 
         all_city_plans.append(city_plan)
 
     print("\n🧳 最终行程规划：\n")
-    for city_plan in all_city_plans:
-        for day_idx, day in enumerate(city_plan.get('days')):
-            print(f"--- 第 {day_idx} 天 · {city_plan.get('city')} ---")
-            for p in day["activities"]:
-                print(f"➡ {p['spot']}（游览 {p['time']} 分钟）")
-                if p["note"]:
-                    print(f" {p['note']}")
-            print(f"🏨 晚上入住：{day['accommodation']}")
-            print()
+    # This final plan can be large, so we might not want to send it all.
+    # Sending a summary instead.
+    if update_queue:
+        update_queue.put({"type": "progress", "data": {"step": "finalizing_plan", "message": "Finalizing the complete trip plan."}})
 
     # 5. 存数据库
-    user_id = session.user_id
-    # todo: create at trip object and save into the database
+    save_trip_to_db(parsed, all_city_plans, update_queue)
 
+def save_trip_to_db(parsed_request: dict, all_city_plans: list, update_queue: Queue = None):
+    """
+    将生成的旅行计划保存到数据库。
+    """
+    if update_queue:
+        update_queue.put({"type": "progress", "data": {"step": "saving_trip", "message": "Saving trip to database..."}})
+    user_id = session.user_id
+    trip_title = f"Trip to {parsed_request.get('destination_raw')}"
+    start_date_str = parsed_request.get('start_date')
+
+    if start_date_str:
+        start_date = parse_date(start_date_str).date()
+    else:
+        start_date = datetime.now().date()
+
+    total_days = parsed_request.get('days') or DEFAULT_DAYS
+    end_date = start_date + timedelta(days=total_days - 1)
+    description = f"A {total_days}-day trip to {parsed_request.get('destination_raw')} generated by AI."
+
+    trip_create = TripCreate(
+        title=trip_title,
+        start_date=start_date,
+        end_date=end_date,
+        metadata=json.dumps({
+            "description": description,
+        }),
+    )
+    created_trip = create_trip(trip_create, user_id)
+    print(f"Trip '{created_trip.title}' created with ID: {created_trip.id}")
+    if update_queue:
+        update_queue.put({"type": "progress", "data": {"step": "trip_saved", "message": f"Trip '{created_trip.title}' saved."}})
+
+    trip_id = created_trip.id
+    overall_day_index = 0
     for city_plan in all_city_plans:
-        for day_idx, day in enumerate(city_plan.get('days')):
-            for p in day["activities"]:
-#                 todo: create event objects and save into database
+        city_name = city_plan.get('city')
+        for day_idx, day in enumerate(city_plan.get('days', [])):
+            overall_day_index += 1
+            for p in day.get("activities", []):
+                spot = p.get('spot')
+                if not spot:
+                    print("  - Skipping event creation due to missing spot.")
+                    continue
+
+                # 搜索地点并保存
+                location_id = None
+                try:
+                    print(f"  - Searching for location: {city_name} {spot}")
+                    if update_queue:
+                        update_queue.put({"type": "progress", "data": {"step": "searching_location", "message": f"Searching for location: {spot}"}})
+                    locations = search_locations_baidu(query=spot, region=city_name)
+                    time.sleep(0.4)  # 遵守QPS限制
+                    if locations:
+                        loc_data = locations[0]
+                        location_create = LocationCreate(
+                            name=loc_data.name,
+                            address=loc_data.address,
+                            lat=loc_data.lat,
+                            lng=loc_data.lng,
+                            place_id=loc_data.place_id,
+                            type=loc_data.type,
+                            metadata=loc_data.metadata
+                        )
+                        created_location = upsert_location(location_create)
+                        location_id = created_location.id
+                        print(f"  - Location '{created_location.name}' upserted with ID: {location_id}")
+                except Exception as e:
+                    print(f"  - Failed to search or save location for '{spot}': {e}")
+                    if update_queue:
+                        update_queue.put({"type": "error", "data": {"step": "searching_location", "message": f"Failed to process location for '{spot}'."}})
+
+                start_time, end_time = None, None
+                try:
+                    time_str = p.get('time')
+                    if time_str:
+                        time_parts = time_str.split('-')
+                        start_time_str = time_parts[0]
+                        end_time_str = time_parts[1] if len(time_parts) > 1 else start_time_str
+                        start_time = parse_date(start_time_str).time()
+                        end_time = parse_date(end_time_str).time()
+                except Exception as e:
+                    print(f"  - Could not parse time for event '{spot}', setting to null. Error: {e}")
+
+                try:
+                    event_create = EventCreate(
+                        day_index=overall_day_index,
+                        start_time=start_time,
+                        end_time=end_time,
+                        title=spot,
+                        type="景点",
+                        budget=p.get('budget') or 100,
+                        location_id=location_id,
+                        details=json.dumps({
+                            'notes': p.get('note'),
+                        })
+                    )
+                    add_event_to_trip(trip_id, event_create, user_id)
+                    print(f"  - Event '{spot}' added for day {overall_day_index}")
+                except Exception as e:
+                    print(f"  - Failed to create event for '{spot}': {e}")
+                    if update_queue:
+                        update_queue.put({"type": "error", "data": {"step": "saving_event", "message": f"Failed to save event for '{spot}'."}})
 
 

@@ -1,10 +1,18 @@
 import json
+import uuid
+from datetime import datetime
 from typing import List, Dict, Any
+from uuid import UUID
+
+from fastapi.encoders import jsonable_encoder
 from openai import OpenAI
+from pydantic import BaseModel
+
 import app.ai.function_defs.trip_funcs as trip_funcs
 import app.ai.function_defs.event_funcs as event_funcs
 import app.ai.function_defs.location_funcs as location_funcs
 import app.ai.function_defs.route_funcs as route_funcs
+from app.ai.generate_trip import plan_from_nl
 from app.core.config import settings
 from app.ai.session_state import session
 
@@ -38,26 +46,39 @@ def append_memory(role: str, content: str):
         session.memory = session.memory[-MAX_MEMORY_LEN:]
 
 
+from queue import Queue
+
 # ==== 主调用逻辑 ====
-def run_ai_agent(user_input: str) -> str:
+def run_ai_agent(user_input: str, update_queue: Queue = None, trip_id: str = None, event_id: str = None):
     """
     Function Orchestrator 主流程
-    1. 检测意图
-    2. 动态加载函数
-    3. 调用 function calling
-    4. 执行实际函数
+    1. 设置上下文
+    2. 检测意图
+    3. 动态加载函数
+    4. 调用 function calling
+    5. 执行实际函数
     """
+    # 1. 设置上下文
+    session.current_trip_id = trip_id
+    session.current_event_id = event_id
+
     category = detect_intent(user_input)
     available_functions = FUNCTION_MODULES[category]
 
     print(f"✅ 检测意图: {category} (可用函数 {len(available_functions)} 个)")
+    if update_queue:
+        update_queue.put({"type": "intent", "data": {"category": category, "function_count": len(available_functions)}})
 
     # 检测是否要生成旅程细节
     if category == "trip":
         granularity = detect_trip_granularity(user_input)
         if granularity == "full_plan":
-            #todo: create trip + generate trip
-            return "Trip and details generated"
+            if update_queue:
+                update_queue.put({"type": "status", "data": {"message": "Starting full trip generation..."}})
+            plan_from_nl(user_input, update_queue)
+            if update_queue:
+                update_queue.put({"type": "result", "data": {"message": "Trip and details generated successfully."}})
+            return
 
     system_context = f"""你是一个旅行规划助手，根据用户输入以及当前系统状态，选择并调用函数完成任务。
         当前用户ID: {session.user_id}
@@ -97,6 +118,8 @@ def run_ai_agent(user_input: str) -> str:
             args = json.loads(tool_call.function.arguments)
 
             print(f"🛠 调用函数: {func_name}, 参数: {args}")
+            if update_queue:
+                update_queue.put({"type": "function_call", "data": {"name": func_name, "args": args}})
 
             module = {
                 "trip": trip_funcs,
@@ -106,9 +129,12 @@ def run_ai_agent(user_input: str) -> str:
             }[category]
             func = getattr(module, func_name)
             result = func(**args)
+            result = jsonable_encoder(result)
 
             # 保存函数结果
             append_memory("assistant", f"函数调用 {func_name} 结果: {result}")
+            if update_queue:
+                update_queue.put({"type": "function_result", "data": {"name": func_name, "result": result}})
 
             # 把结果反馈回模型，让它生成自然语言
             follow_up = client.chat.completions.create(
@@ -122,12 +148,16 @@ def run_ai_agent(user_input: str) -> str:
             )
             summary = follow_up.choices[0].message.content
             append_memory("assistant", summary)
-            return summary
+            if update_queue:
+                update_queue.put({"type": "result", "data": {"message": summary}})
+            return
 
     else:
         # 无函数调用时，直接返回文本输出
         append_memory("assistant", message.content)
-        return message.content
+        if update_queue:
+            update_queue.put({"type": "result", "data": {"message": message.content}})
+        return
 
 
 def detect_trip_granularity(user_input: str) -> str:
