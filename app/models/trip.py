@@ -13,6 +13,7 @@ class EventBase(BaseModel):
     details: Optional[Json] = None
     day_index: int
     location_id: Optional[UUID] = None
+    expense: Optional[float] = None
 
     @field_validator("details", mode="before")
     def force_json_string(cls, v: Any):
@@ -30,7 +31,6 @@ class EventCreate(EventBase):
 class Event(EventBase):
     id: UUID
     trip_id: UUID
-    expense: Optional[float] = None
     metadata: Optional[Json] = None
 
 

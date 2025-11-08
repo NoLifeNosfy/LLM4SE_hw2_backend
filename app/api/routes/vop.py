@@ -44,5 +44,5 @@ def get_access_token():
     :return: access_token，或是None(如果错误)
     """
     url = "https://aip.baidubce.com/oauth/2.0/token"
-    params = {"grant_type": "client_credentials", "client_id": settings.BAIDU_VOP_AK, "client_secret": settings.BAIDU_VOP_SECRET}
+    params = {"grant_type": "client_credentials", "client_id": settings.BAIDU_VOP_AK, "client_secret": settings.BAIDU_VOP_SK}
     return str(requests.post(url, params=params).json().get("access_token"))

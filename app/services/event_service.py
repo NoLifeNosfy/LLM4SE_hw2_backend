@@ -18,7 +18,7 @@ def add_event_to_trip(trip_id: UUID, event: EventCreate, user_id: UUID) -> Event
 
 def get_events_for_trip(trip_id: UUID, user_id: UUID) -> list[Event]:
     check_trip_owner(trip_id, user_id)
-    events = fetch_objects(Event, {'trip_id': trip_id})
+    events = fetch_objects(Event, {'trip_id': trip_id}, order_by={'day_index':'asc', 'start_time':'asc'})
     return events
 
 def get_event_by_id(event_id: UUID, user_id: UUID) -> Event | None:

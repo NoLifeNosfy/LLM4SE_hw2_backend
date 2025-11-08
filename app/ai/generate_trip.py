@@ -166,7 +166,7 @@ def ai_generate_spots(city: str,  days: int, preferences: dict, ):
     prompt = f"""
     你是一个旅行规划师，请为城市“{city}”生成适合 {days or DEFAULT_DAYS} 天游玩的景点清单。用户偏好如下:{preferences}
     输出为 JSON 数组，每个元素包含：
-    - name: 景点名称
+    - name: 景点的准确名称
     - duration_min: 建议游玩时长（分钟）
     - budget: 预算
     - note: 附近美食或餐饮推荐（简短）
@@ -207,7 +207,7 @@ def build_city_plan(city, spots, days):
     4. 在适当时间预留午餐（12:00左右）和晚餐（18:00左右）。
     5. 请输出为 JSON，其中days字段为列表，包含每天的计划，每天包含：
        - day 
-       - activities: [ {{"time":"09:00-11:00","spot":"地点","note":"简短推荐周边饮食","budget":200}} ]
+       - activities: [ {{"time":"09:00-11:00","spot":"景点的确切名称","note":"简短推荐周边饮食","budget":200}} ]
        - accommodation
     """
     resp = client.chat.completions.create(

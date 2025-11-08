@@ -11,3 +11,4 @@ openai
 pytest
 python-dateutil
 haversine
+python-multipart
